@@ -5,7 +5,15 @@ function fftDir = getFFTdir(opt, subLabel)
 
     maskType = 'func';
 
-    mainDir = fullfile(opt.derivativesDir, '..', 'nonmetric_derivatives_rnb_fft');
+    % output folder is <opt.fftProjectName>_derivatives_rnb_fft, e.g.
+    % rhythmBlock, rhythmFT, nonmetric; plain 'rnb_fft' if not set
+    if isfield(opt, 'fftProjectName') && ~isempty(opt.fftProjectName)
+        mainDirName = [opt.fftProjectName, '_derivatives_rnb_fft'];
+    else
+        mainDirName = 'rnb_fft';
+    end
+
+    mainDir = fullfile(opt.derivativesDir, '..', mainDirName);
 
     % in the future omit hardcoding of subject - loop through instead
     subject = ['sub-', subLabel];
