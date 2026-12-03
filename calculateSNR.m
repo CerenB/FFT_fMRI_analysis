@@ -27,6 +27,10 @@ function opt = calculateSNR(opt)
     end
 
     %% let's start
+    [avgMethod, avgTag] = getFftAvgMethod(opt);
+    useMagAvg = strcmp(avgMethod, 'magnitude');
+    fprintf('Run averaging method: %s\n', avgMethod);
+
     for iSub = 1:numel(opt.subjects)
 
         subLabel = opt.subjects{iSub};
@@ -112,6 +116,10 @@ function opt = calculateSNR(opt)
         % preallocate to read all the runs and save
         allRunsBoldRaw = nan(N, nVox, nRuns);
         allRunsBoldDT = nan(N, nVox, nRuns);
+        if useMagAvg
+            allRunsFT = nan(N, nVox, nRuns);
+        end
+        runStartTypes = cell(nRuns, 1);
 
         %%
         % design low-pass filter (to be 100% sure you prevent aliasing)
@@ -169,6 +177,13 @@ function opt = calculateSNR(opt)
             boldFile = allRunFiles{iRun};
             [~, boldFileName, ~] = fileparts(boldFile);
 
+            % FFT is per run, so the start category is logged, not used for alignment
+            if useMagAvg
+                [runStartTypes{iRun}, eventFile] = getRunStartType(boldFile);
+                fprintf('Run %d starts with %s (%s)\n', ...
+                        iRun, runStartTypes{iRun}, eventFile);
+            end
+
             % read/load bold file
             boldHdr = spm_vol(boldFile);
             boldImg = spm_read_vols(boldHdr);
@@ -206,6 +221,9 @@ function opt = calculateSNR(opt)
                 % reallocate with the correct voxel size
                 allRunsBoldRaw = nan(N, nVox, nRuns);
                 allRunsBoldDT = nan(N, nVox, nRuns);
+                if useMagAvg
+                    allRunsFT = nan(N, nVox, nRuns);
+                end
             end
 
             % filter and interpolate
@@ -237,13 +255,19 @@ function opt = calculateSNR(opt)
             allRunsBoldRaw(:, :, iRun) = boldResampled;
             allRunsBoldDT(:, :, iRun) = boldDetrend;
 
+            % Per-run FFT is needed for magnitude averaging and for per-run maps.
+            if useMagAvg || opt.saveEachRun == 1
+                [targetZ, cfg, runFT] = calculateFourier(boldDetrend, ...
+                                                          boldResampled, cfg);
+                if useMagAvg
+                    allRunsFT(:, :, iRun) = runFT;
+                end
+            end
+
             % save the output
             if opt.saveEachRun == 1
 
                 fprintf('Saving each run output... \n');
-
-                % run FFT
-                [targetZ, cfg, ~] = calculateFourier(boldDetrend, boldResampled, cfg);
 
                 %     % unused parameters for now
                 %     targetPhase = cfg.targetPhase;
@@ -259,17 +283,12 @@ function opt = calculateSNR(opt)
 
 
         if opt.calculateAverage == 1
-            %% Calculate SNR for the averaged time course of the all runs
-            fprintf('Calculating average... \n');
+            %% Calculate SNR for the averaged runs
+            fprintf('Calculating average (%s)... \n', avgMethod);
             
             % rename the file name for saving
             boldFileName = regexprep(boldFileName, 'run-(\d*)_', '');
             
-            % average runs in the time domain
-            avgBold = mean(allRunsBoldDT, 3);
-            avgRawBold = mean(allRunsBoldRaw, 3);
-            
-            %% run FFT on average bold
             % ----------------------------------------------------------------
             % Zscore at target frequency.
             % (1) calculate magnitude specta using FFT
@@ -278,10 +297,20 @@ function opt = calculateSNR(opt)
             % (3) extract magnitudes at surrounding frequency bins -> this is noise
             % (4) calculate zscore as (signal-mean(noise)) / std(noise)
             % do this for each voxel and return in array AvgZTarget
-            [AvgZTarget, cfg, FT] = calculateFourier(avgBold, avgRawBold, cfg);
+            if useMagAvg
+                % FFT per run, then average magnitudes: robust to run-specific
+                % phase shifts (runs starting with different categories)
+                FT = mean(abs(allRunsFT), 3);
+                [AvgZTarget, cfg] = calculateSNRFromMagnitude(FT, cfg);
+            else
+                % average runs in the time domain, then FFT
+                avgBold = mean(allRunsBoldDT, 3);
+                avgRawBold = mean(allRunsBoldRaw, 3);
+                [AvgZTarget, cfg, FT] = calculateFourier(avgBold, avgRawBold, cfg);
+            end
             
             % save map as nii
-            newFileName = [maskType, '_AvgZTarget_', boldFileName, '.nii'];
+            newFileName = [maskType, '_', avgTag, 'ZTarget_', boldFileName, '.nii'];
             zmapImg = writeMap(AvgZTarget, maskHdr, maskImg, newFileName, destinationDir);
             
             % save FT as mat file
@@ -308,7 +337,7 @@ function opt = calculateSNR(opt)
             f = plotmXBestVox(freq, mXbl, coordTargetFreq, cfg.idxHarmonics);
             
             % save figure
-            newFileName = [maskType, '_AvgZTarget-bestVox_', boldFileName, '.fig'];
+            newFileName = [maskType, '_', avgTag, 'ZTarget-bestVox_', boldFileName, '.fig'];
             saveas(f, fullfile(destinationDir, newFileName));
             close(f);
             
@@ -339,7 +368,7 @@ function opt = calculateSNR(opt)
             targetHarmonicsZ = (mXavgHarmonics(cfg.binSize + 1, :) - NoiseMean) ./ NoiseSD;
             
             % save map as nii
-            newFileName = [maskType, '_AvgZHarmonics_', boldFileName, '.nii'];
+            newFileName = [maskType, '_', avgTag, 'ZHarmonics_', boldFileName, '.nii'];
             zHarmonicsImg = writeMap(targetHarmonicsZ, maskHdr, maskImg, newFileName, destinationDir);
             
             coordHarmonics = getVoxelCoordinate(boldHdr, zHarmonicsImg, maskImg, voxelNbToPlot);
@@ -350,7 +379,7 @@ function opt = calculateSNR(opt)
             f = plotAvgHarmBestVox(mXavgHarmonics, coordHarmonics);
             
             % save figure
-            newFileName = [maskType, '_AvgZHarmonics-bestVoxMean_', boldFileName, '.fig'];
+            newFileName = [maskType, '_', avgTag, 'ZHarmonics-bestVoxMean_', boldFileName, '.fig'];
             saveas(f, fullfile(destinationDir, newFileName));
             close(f);
             
@@ -358,7 +387,7 @@ function opt = calculateSNR(opt)
             % the coordinate of best harmonics differ from coord of highest SNR
             % on target freuency - for Fig1 differs from Fig3
             f = plotmXBestVox(freq, mXbl, coordHarmonics, cfg.idxHarmonics);
-            newFileName = [maskType, '_AvgZHarmonics-bestVox_', boldFileName, '.fig'];
+            newFileName = [maskType, '_', avgTag, 'ZHarmonics-bestVox_', boldFileName, '.fig'];
             saveas(f, fullfile(destinationDir, newFileName));
             close(f);
             
@@ -378,7 +407,7 @@ function opt = calculateSNR(opt)
             targetRatio = mXblRatio(cfg.targetFrequency, :);
             
             % save map as nii
-            newFileName = [maskType, '_AvgRatioTarget_', boldFileName, '.nii'];
+            newFileName = [maskType, '_', avgTag, 'RatioTarget_', boldFileName, '.nii'];
             targetRatioImg = writeMap(targetRatio, maskHdr, maskImg, newFileName, destinationDir);
             
             % plot best voxels
@@ -387,7 +416,7 @@ function opt = calculateSNR(opt)
             f = plotmXBestVox(freq, mXblRatio, coordRatio, cfg.idxHarmonics, 'ratio');
             
             % save figure
-            newFileName = [maskType, '_AvgRatioTarget-bestVox_', boldFileName, '.fig'];
+            newFileName = [maskType, '_', avgTag, 'RatioTarget-bestVox_', boldFileName, '.fig'];
             saveas(f, fullfile(destinationDir, newFileName));
             close(f);
                         
@@ -410,7 +439,7 @@ function zmapImg = writeMap(data2write, maskHdr, maskImg, newFileName, destinati
     % assign z-scores from 1-D to their correcponding 3-D location
     zmapImg(find(maskImg > 0)) = data2write; %#ok<FNDSB>
 
-    if contains(newFileName, '_AvgZTarget_')
+    if contains(newFileName, 'ZTarget_')
         % save result as .nii file
         spm_write_vol(zmapHdr, zmapImg);
     end
@@ -440,6 +469,56 @@ function removeMaskZeros(maskFileName, boldFile)
 
     % save new mask
     spm_write_vol(maskHdr, temp);
+
+end
+
+function [startType, eventFile] = getRunStartType(boldFile)
+
+    [boldPath, boldName] = fileparts(boldFile);
+    runStem = regexp(boldName, ...
+                     'sub-[^_]+_ses-[^_]+_task-[^_]+_run-[^_]+', ...
+                     'match', 'once');
+
+    if isempty(runStem)
+        error('calculateSNR:invalidBoldName', ...
+              'Could not identify the BIDS run name in %s.', boldFile);
+    end
+
+    eventFile = fullfile(boldPath, [runStem, '_events.tsv']);
+    if exist(eventFile, 'file') ~= 2
+        error('calculateSNR:missingEventsFile', ...
+              'Events file not found for BOLD run: %s', eventFile);
+    end
+
+    events = readtable(eventFile, 'FileType', 'text', ...
+                       'Delimiter', '\t', ...
+                       'VariableNamingRule', 'preserve');
+
+    if ~ismember('trial_type', events.Properties.VariableNames) || height(events) == 0
+        error('calculateSNR:invalidEventsFile', ...
+              'Events file must contain a non-empty trial_type column: %s', ...
+              eventFile);
+    end
+
+    startType = char(string(events.trial_type(1)));
+
+end
+
+function [targetSNR, cfg] = calculateSNRFromMagnitude(magnitudeSpectrum, cfg)
+
+    targetFrequency = cfg.targetFrequency;
+    gap = cfg.gap;
+    binSize = cfg.binSize;
+
+    noiseFs = [(targetFrequency - binSize / 2 - gap): ...
+               (targetFrequency - 1 - gap) (targetFrequency + 1 + gap): ...
+               (targetFrequency + binSize / 2 + gap)];
+
+    noiseMagnitude = magnitudeSpectrum(noiseFs, :);
+    noiseMean = mean(noiseMagnitude, 1);
+    noiseSD = std(noiseMagnitude, 0, 1);
+
+    targetSNR = (magnitudeSpectrum(targetFrequency, :) - noiseMean) ./ noiseSD;
 
 end
 

@@ -29,6 +29,7 @@ function opt = groupAverageSNR(opt)
     % use a predefined mask, only calculate voxels within the mask
     % below is same resolution as the functional images
     maskType = opt.maskType;
+    [~, avgTag] = getFftAvgMethod(opt);
 
     %% let's start
     for iSub = 1:numel(opt.subjects)
@@ -55,12 +56,10 @@ function opt = groupAverageSNR(opt)
         % else
 
         % get Target nii files
-        avgZFileName = [maskType, '_AvgZTarget_', boldFileName, '.nii'];
+        avgZFileName = [maskType, '_', avgTag, 'ZTarget_', boldFileName, '.nii'];
 
         % get ratio target
-%         ratioFileName = [maskType, 'AvgRatioTarget_', boldFileName, '.nii']; % sub013 - sub023
-        ratioFileName = [maskType, '_AvgRatioTarget_', boldFileName, '.nii']; % sub024 - sub033
-        % end
+        ratioFileName = [maskType, '_', avgTag, 'RatioTarget_', boldFileName, '.nii'];
 
         % input directory
         inputDir = getFFTdir(opt, subLabel);
@@ -74,18 +73,17 @@ function opt = groupAverageSNR(opt)
         if strcmpi(opt.taskName, 'RhythmBlock')
 
             % get Target nii files
-            avgZFileName = ['AvgZTarget_', boldFileName, '.nii'];
+            avgZFileName = [maskType, '_', avgTag, 'ZTarget_', boldFileName, '.nii'];
 
             % get ratio target
-            ratioFileName = ['AvgRatioTarget_', boldFileName, '.nii'];
-%         else
-% 
-%             % get Target nii files
-%             avgZFileName = [maskType, '_AvgZTarget_', boldFileName, '.nii'];
-% 
-%             % get ratio target
-%             ratioFileName = [maskType, 'AvgRatioTarget_', boldFileName, '.nii'];
+            ratioFileName = [maskType, '_', avgTag, 'RatioTarget_', boldFileName, '.nii'];
+        else
 
+            % get Target nii files
+            avgZFileName = [maskType, '_', avgTag, 'ZTarget_', boldFileName, '.nii'];
+
+            % get ratio target
+            ratioFileName = [maskType, '_', avgTag, 'RatioTarget_', boldFileName, '.nii'];
         end
 
         % keep these names/.nii files
@@ -157,10 +155,8 @@ function opt = groupAverageSNR(opt)
         mkdir(newFolderToSave);
     end
 
-    newFileName = [maskType, ...
-                  '_AvgZTarget_subNb-',  ...
-                  opt.subjects{1}, '-', opt.subjects{end}, ...
-                  '_subNb-', num2str(numel(opt.subjects)), '.nii'];
+
+    newFileName = [maskType, '_', avgTag, 'ZTarget_subNb-', num2str(numel(opt.subjects)), '.nii'];
 
     meanHdr.fname = spm_file(meanHdr.fname, 'path', newFolderToSave);
     meanHdr.fname = spm_file(meanHdr.fname, 'filename', newFileName);
@@ -172,11 +168,8 @@ function opt = groupAverageSNR(opt)
     % The averaged z-scores are no longer from a standard normal distribution.
     % Instead, they have a standard deviation of 1??n (n = numSubjects).
     adjustMeanHdr = meanHdr;
-    newFileName = [maskType, ...
-                  '_AdjustAvgZTarget_subjects', ...
-                  opt.subjects{1}, '-', opt.subjects{end}, ...
-                  '_subNb-', num2str(numel(opt.subjects)), ...
-                  '.nii'];
+
+    newFileName = [maskType, '_Adjust', avgTag, 'ZTarget_subNb-', num2str(numel(opt.subjects)), '.nii'];
     adjustMeanHdr.fname = spm_file(adjustMeanHdr.fname, 'filename', newFileName);
 
     % save result as .nii file

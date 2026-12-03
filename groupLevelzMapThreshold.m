@@ -21,7 +21,7 @@ fftDir = getFFTdir(opt, subLabel);
 [~, folder] = fileparts(fftDir);
 inputFolder = fullfile(fftDir, '..', '..', '..','group', folder);
 
-fftFile = getZimage(inputFolder, subNb);
+fftFile = getZimage(inputFolder, subNb, opt);
 
 % load image
 zHdr = spm_vol(fftFile);
@@ -45,10 +45,11 @@ end
 
 
 
-function outputImage = getZimage(fftDir, subNb)
+function outputImage = getZimage(fftDir, subNb, opt)
 % find the zmap in a given folder
 
-pattern = ['^whole-brain_AvgZTarget_subNb-', num2str(subNb),'.nii$'];
+[~, avgTag] = getFftAvgMethod(opt);
+pattern = ['^whole-brain_', avgTag, 'ZTarget_subNb-', num2str(subNb),'.nii$'];
 outputImage = spm_select('FPList', fftDir, pattern);
 
 
