@@ -22,9 +22,6 @@ function opt = groupAverageSNR(opt)
     end
 
     % setup output directory
-    fftDir = fullfile(opt.derivativesDir, '..', 'nonmetric_derivatives_rnb_fft');
-    destinationDir = fullfile(fftDir, 'group');
-
     % get mask image
     % use a predefined mask, only calculate voxels within the mask
     % below is same resolution as the functional images
@@ -38,7 +35,8 @@ function opt = groupAverageSNR(opt)
         subLabel = opt.subjects{iSub};
 
         % input directory
-        inputDir = getFFTdir(opt, subLabel);
+        [inputDir, fftRootDir] = getFFTdir(opt, subLabel);
+        destinationDir = fullfile(fftRootDir, 'group');
         [~, folder] = fileparts(inputDir);
 
         % input midfile name
@@ -46,45 +44,8 @@ function opt = groupAverageSNR(opt)
         [~, boldFileName, ~] = fileparts(opt.allFiles{1});
         boldFileName = regexprep(boldFileName, 'run-(\d*)_', '');
 
-        % if strcmpi(opt.taskName, 'RhythmBlock') %% && iSub < 12
-        %
-        %     % get Target nii files
-        %     avgZFileName = ['AvgZTarget_', boldFileName, '.nii'];
-        %
-        %     % get ratio target
-        %     ratioFileName = ['AvgRatioTarget_', boldFileName, '.nii'];
-        % else
-
-        % get Target nii files
         avgZFileName = [maskType, '_', avgTag, 'ZTarget_', boldFileName, '.nii'];
-
-        % get ratio target
         ratioFileName = [maskType, '_', avgTag, 'RatioTarget_', boldFileName, '.nii'];
-
-        % input directory
-        inputDir = getFFTdir(opt, subLabel);
-        [~, folder] = fileparts(inputDir);
-
-        % input midfile name
-        opt = getSpecificBoldFiles(opt, subLabel);
-        [~, boldFileName, ~] = fileparts(opt.allFiles{1});
-        boldFileName = regexprep(boldFileName, 'run-(\d*)_', '');
-
-        if strcmpi(opt.taskName, 'RhythmBlock')
-
-            % get Target nii files
-            avgZFileName = [maskType, '_', avgTag, 'ZTarget_', boldFileName, '.nii'];
-
-            % get ratio target
-            ratioFileName = [maskType, '_', avgTag, 'RatioTarget_', boldFileName, '.nii'];
-        else
-
-            % get Target nii files
-            avgZFileName = [maskType, '_', avgTag, 'ZTarget_', boldFileName, '.nii'];
-
-            % get ratio target
-            ratioFileName = [maskType, '_', avgTag, 'RatioTarget_', boldFileName, '.nii'];
-        end
 
         % keep these names/.nii files
         avgZFileFolder{iSub} = fullfile(inputDir, avgZFileName);

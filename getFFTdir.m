@@ -1,6 +1,6 @@
 % (C) Copyright 2020 RnB FFT-analysis developers
 
-function fftDir = getFFTdir(opt, subLabel)
+function [fftDir, mainDir] = getFFTdir(opt, subLabel)
     % sets a destination directory for FFT analysis results
 
     maskType = 'func';
