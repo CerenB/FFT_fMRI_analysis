@@ -7,6 +7,8 @@ function [method, tag] = getFftAvgMethod(opt)
     %               runs start with the same category).
     % 'magnitude' : FFT each run, then average magnitude spectra (RhythmBlock,
     %               Nonmetric; runs can start with either category).
+    % 'aligned'   : FFT each run, align phases by run-start type (complex/simple),
+    %               then average complex spectra. For RhythmBlock step 4 only.
     %
     % Override with opt.fftAvgMethod. tag is used in output file names; 'time'
     % keeps the original 'Avg' names.
@@ -24,9 +26,11 @@ function [method, tag] = getFftAvgMethod(opt)
             tag = 'Avg';
         case 'magnitude'
             tag = 'MagAvg';
+        case 'aligned'
+            tag = 'AlignAvg';
         otherwise
             error('getFftAvgMethod:invalidMethod', ...
-                  'opt.fftAvgMethod must be ''time'' or ''magnitude'', got ''%s''.', ...
+                  'opt.fftAvgMethod must be ''time'', ''magnitude'', or ''aligned'', got ''%s''.', ...
                   method);
     end
 

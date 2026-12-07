@@ -29,6 +29,7 @@ function opt = calculateSNR(opt)
     %% let's start
     [avgMethod, avgTag] = getFftAvgMethod(opt);
     useMagAvg = strcmp(avgMethod, 'magnitude');
+    useAligned = strcmp(avgMethod, 'aligned');
     fprintf('Run averaging method: %s\n', avgMethod);
 
     for iSub = 1:numel(opt.subjects)
@@ -116,7 +117,7 @@ function opt = calculateSNR(opt)
         % preallocate to read all the runs and save
         allRunsBoldRaw = nan(N, nVox, nRuns);
         allRunsBoldDT = nan(N, nVox, nRuns);
-        if useMagAvg
+        if useMagAvg || useAligned
             allRunsFT = nan(N, nVox, nRuns);
         end
         runStartTypes = cell(nRuns, 1);
@@ -178,7 +179,7 @@ function opt = calculateSNR(opt)
             [~, boldFileName, ~] = fileparts(boldFile);
 
             % FFT is per run, so the start category is logged, not used for alignment
-            if useMagAvg
+            if useMagAvg || useAligned
                 [runStartTypes{iRun}, eventFile] = getRunStartType(boldFile);
                 fprintf('Run %d starts with %s (%s)\n', ...
                         iRun, runStartTypes{iRun}, eventFile);
@@ -255,11 +256,18 @@ function opt = calculateSNR(opt)
             allRunsBoldRaw(:, :, iRun) = boldResampled;
             allRunsBoldDT(:, :, iRun) = boldDetrend;
 
-            % Per-run FFT is needed for magnitude averaging and for per-run maps.
-            if useMagAvg || opt.saveEachRun == 1
+            % Per-run FFT is needed for magnitude averaging, aligned averaging, and per-run maps.
+            if useMagAvg || useAligned || opt.saveEachRun == 1
                 [targetZ, cfg, runFT] = calculateFourier(boldDetrend, ...
                                                           boldResampled, cfg);
-                if useMagAvg
+                if useMagAvg || useAligned
+                    % Apply phase alignment correction for aligned method
+                    if useAligned && strcmp(runStartTypes{iRun}, 'block_complex')
+                        % Shift complex spectrum by half a 36.48 s period
+                        % (one-tenth of the full run) to align phase-shifted runs
+                        k = (0:N-1)'; k(k > N/2) = k(k > N/2) - N;
+                        runFT = runFT .* exp(-1i * 2*pi * k * (N/10) / N);
+                    end
                     allRunsFT(:, :, iRun) = runFT;
                 end
             end
@@ -302,6 +310,10 @@ function opt = calculateSNR(opt)
                 % phase shifts (runs starting with different categories)
                 FT = mean(abs(allRunsFT), 3);
                 [AvgZTarget, cfg] = calculateSNRFromMagnitude(FT, cfg);
+            elseif useAligned
+                % FFT per run with phase alignment, then average complex spectra
+                FT = mean(allRunsFT, 3);
+                [AvgZTarget, cfg] = calculateSNRFromMagnitude(abs(FT), cfg);
             else
                 % average runs in the time domain, then FFT
                 avgBold = mean(allRunsBoldDT, 3);

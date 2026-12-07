@@ -105,7 +105,10 @@ function opt = groupAverageSNR(opt)
     means = mean(z, 4);
     % meansRatio = mean(zratio, 4);
 
-    adjustMeanImg = means ./ (sqrt(numel(opt.subjects)));
+    % Adjust group-averaged z-scores for the reduction in standard error
+    % When averaging across n subjects, the standard error of the mean decreases by sqrt(n).
+    % To preserve the statistical properties of the z-score distribution, we multiply by sqrt(n).
+    adjustMeanImg = means .* sqrt(numel(opt.subjects));
     meanImg = means;
     % meanRatioImg = meansRatio;
 
