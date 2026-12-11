@@ -49,7 +49,7 @@ function outputImage = getZimage(fftDir, subNb, opt)
 % find the zmap in a given folder
 
 [~, avgTag] = getFftAvgMethod(opt);
-pattern = ['^whole-brain_', avgTag, 'ZTarget_subNb-', num2str(subNb),'.nii$'];
+pattern = ['^whole-brain_', avgTag, 'ZTarget_', getSubjectRangeTag(opt), '.nii$'];
 outputImage = spm_select('FPList', fftDir, pattern);
 
 

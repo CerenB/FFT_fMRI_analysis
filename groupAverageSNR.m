@@ -120,7 +120,7 @@ function opt = groupAverageSNR(opt)
     end
 
 
-    newFileName = [maskType, '_', avgTag, 'ZTarget_subNb-', num2str(numel(opt.subjects)), '.nii'];
+    newFileName = [maskType, '_', avgTag, 'ZTarget_', getSubjectRangeTag(opt), '.nii'];
 
     meanHdr.fname = spm_file(meanHdr.fname, 'path', newFolderToSave);
     meanHdr.fname = spm_file(meanHdr.fname, 'filename', newFileName);
@@ -133,7 +133,7 @@ function opt = groupAverageSNR(opt)
     % Instead, they have a standard deviation of 1??n (n = numSubjects).
     adjustMeanHdr = meanHdr;
 
-    newFileName = [maskType, '_Adjust', avgTag, 'ZTarget_subNb-', num2str(numel(opt.subjects)), '.nii'];
+    newFileName = [maskType, '_Adjust', avgTag, 'ZTarget_', getSubjectRangeTag(opt), '.nii'];
     adjustMeanHdr.fname = spm_file(adjustMeanHdr.fname, 'filename', newFileName);
 
     % save result as .nii file
