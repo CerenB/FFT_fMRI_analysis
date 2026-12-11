@@ -27,6 +27,7 @@ function opt = groupAverageSNR(opt)
     % below is same resolution as the functional images
     maskType = opt.maskType;
     [~, avgTag] = getFftAvgMethod(opt);
+    saveMoreMaps = isfield(opt, 'saveMoreMaps') && opt.saveMoreMaps == 1;
 
     %% let's start
     for iSub = 1:numel(opt.subjects)
@@ -60,15 +61,17 @@ function opt = groupAverageSNR(opt)
 
     fprintf(' \n NumSubjects: %i  \n\n', numel(opt.subjects));
 
-    disp('Nii Files:');
-    for iFile = 1:length(ratioFileFolder)
-        disp([ratioFileFolder{iFile}]);
+    if saveMoreMaps
+        disp('Ratio Nii Files:');
+        for iFile = 1:length(ratioFileFolder)
+            disp([ratioFileFolder{iFile}]);
+        end
     end
 
     % Empty matrix of 4 dimensions (first 3 dimensions are the brain image,
     % the fourth dimention is the subject number)
     z = [];
-    % zratio = [];
+    zratio = [];
 
     % first subject Number
     iSub = 1;
@@ -85,14 +88,14 @@ function opt = groupAverageSNR(opt)
         % concatenate each subject to the 4th dimension
         z = cat(4, z, img);
 
-        %     % load the average ratio
-        %     hdrRatio = spm_vol(ratioFileFolder{iSub});
-        %     imgRatio = spm_read_vols(hdrRatio);
-        %
-        %     fprintf('Loading of Map %.0f finished. \n', iSub);
-        %
-        %     % concatenate each subject to the 4th dimension
-        %     zratio = cat(4, zratio, imgRatio);
+        if saveMoreMaps
+            % load the average ratio
+            hdrRatio = spm_vol(ratioFileFolder{iSub});
+            imgRatio = spm_read_vols(hdrRatio);
+
+            % concatenate each subject to the 4th dimension
+            zratio = cat(4, zratio, imgRatio);
+        end
 
         % increase the counter
         iSub = iSub + 1;
@@ -103,14 +106,12 @@ function opt = groupAverageSNR(opt)
     % Calculate mean of each voxel across subjects (4th dimension)
     means = [];
     means = mean(z, 4);
-    % meansRatio = mean(zratio, 4);
 
     % Adjust group-averaged z-scores for the reduction in standard error
     % When averaging across n subjects, the standard error of the mean decreases by sqrt(n).
     % To preserve the statistical properties of the z-score distribution, we multiply by sqrt(n).
     adjustMeanImg = means .* sqrt(numel(opt.subjects));
     meanImg = means;
-    % meanRatioImg = meansRatio;
 
     meanHdr = hdr;
 
@@ -139,12 +140,12 @@ function opt = groupAverageSNR(opt)
     % save result as .nii file
     spm_write_vol(adjustMeanHdr, adjustMeanImg);
 
-    % % save ratio
-    % meanRatioHdr = meanHdr;
-    % newFileName = [maskType, '_AvgRatio_subNb-', num2str(numel(opt.subjects)), '.nii'];
-    % meanRatioHdr.fname = spm_file(meanRatioHdr.fname, 'filename', newFileName);
-    %
-    % % save result as .nii file
-    % spm_write_vol(meanRatioHdr, meanRatioImg);
+    % save the group mean of the ratio maps (plain average, no sqrt(n) adjustment)
+    if saveMoreMaps
+        meanRatioHdr = meanHdr;
+        newFileName = [maskType, '_', avgTag, 'RatioTarget_', getSubjectRangeTag(opt), '.nii'];
+        meanRatioHdr.fname = spm_file(meanRatioHdr.fname, 'filename', newFileName);
+        spm_write_vol(meanRatioHdr, mean(zratio, 4));
+    end
 
 end

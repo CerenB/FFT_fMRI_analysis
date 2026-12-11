@@ -30,6 +30,8 @@ function opt = calculateSNR(opt)
     [avgMethod, avgTag] = getFftAvgMethod(opt);
     useMagAvg = strcmp(avgMethod, 'magnitude');
     useAligned = strcmp(avgMethod, 'aligned');
+    % extra outputs: harmonics and ratio maps, plus all best-voxel figures
+    saveMoreMaps = isfield(opt, 'saveMoreMaps') && opt.saveMoreMaps == 1;
     fprintf('Run averaging method: %s\n', avgMethod);
 
     for iSub = 1:numel(opt.subjects)
@@ -222,7 +224,7 @@ function opt = calculateSNR(opt)
                 % reallocate with the correct voxel size
                 allRunsBoldRaw = nan(N, nVox, nRuns);
                 allRunsBoldDT = nan(N, nVox, nRuns);
-                if useMagAvg
+                if useMagAvg || useAligned
                     allRunsFT = nan(N, nVox, nRuns);
                 end
             end
@@ -327,7 +329,12 @@ function opt = calculateSNR(opt)
             
             % save FT as mat file
             save(fullfile(destinationDir, [newFileName(1:end - 4), '_FT']), 'FT');
-            
+
+            % everything below is optional (opt.saveMoreMaps = 1)
+            if ~saveMoreMaps
+                continue
+            end
+
             %% subtraction SNR
             % baseline-correct magnitude spectra (subtracting surrounding bins)
             
@@ -451,10 +458,8 @@ function zmapImg = writeMap(data2write, maskHdr, maskImg, newFileName, destinati
     % assign z-scores from 1-D to their correcponding 3-D location
     zmapImg(find(maskImg > 0)) = data2write; %#ok<FNDSB>
 
-    if contains(newFileName, 'ZTarget_')
-        % save result as .nii file
-        spm_write_vol(zmapHdr, zmapImg);
-    end
+    % save result as .nii file
+    spm_write_vol(zmapHdr, zmapImg);
 
 end
 
