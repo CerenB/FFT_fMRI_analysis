@@ -1,67 +1,48 @@
-function groupLevelzMapThreshold (opt, pvalue)
-% find and read the group level zMap (output of FFT analysis), and
-% thresholds it with a given pvalue, then saves it into the same folder
-% with different name
+function groupLevelzMapThreshold(opt, pvalue)
+    % Threshold the unadjusted group-mean FFT map using the Gao 2018
+    % sqrt(n) assumption. pvalue is a one-sided, uncorrected voxelwise p.
+    % This assumption requires independent, calibrated subject-level nulls
+    % and does not correct for multiple comparisons.
 
-%FWHM = opt.FWHM;
+    if isempty(opt.subjects)
+        error('groupLevelzMapThreshold:noSubjects', 'opt.subjects must not be empty.');
+    end
+    if ~isnumeric(pvalue) || ~isscalar(pvalue) || ~isreal(pvalue) || ~isfinite(pvalue) || ...
+            pvalue <= 0 || pvalue >= 0.5
+        error('groupLevelzMapThreshold:invalidPvalue', ...
+              'pvalue must be a scalar between 0 and 0.5.');
+    end
 
-subNb = length(opt.subjects);
+    [fftDir, fftRootDir] = getFFTdir(opt, opt.subjects{1});
+    [~, folder] = fileparts(fftDir);
+    [~, avgTag] = getFftAvgMethod(opt);
+    fileName = [opt.maskType, '_', avgTag, 'ZTarget_', getSubjectRangeTag(opt), '.nii'];
+    fftFile = fullfile(fftRootDir, 'group', folder, fileName);
+    if exist(fftFile, 'file') ~= 2
+        error('groupLevelzMapThreshold:missingGroupMap', ...
+              'Group FFT map not found: %s', fftFile);
+    end
 
-%cut off threshold for pvalue
-threshold =  round(abs(norminv(pvalue)),2);
+    threshold = sqrt(2) * erfcinv(2 * pvalue) / sqrt(numel(opt.subjects));
+    fprintf(['FFT group mean: one-sided uncorrected p = %.8g, ', ...
+             'threshold = %.6g (sqrt(n) assumption; n = %d).\n'], ...
+            pvalue, threshold, numel(opt.subjects));
+    fprintf('This threshold does not correct for multiple comparisons.\n');
 
-% prepare pvalue for labeling the output
-pvalue = strrep(num2str(pvalue), '.', '');
+    zHdr = spm_vol(fftFile);
+    zImg = spm_read_vols(zHdr);
+    if any(~isfinite(zImg(:)))
+        error('groupLevelzMapThreshold:nonfiniteMap', ...
+              'Group FFT map contains non-finite values: %s', fftFile);
+    end
+    zImg(zImg <= threshold) = 0;
 
-% dummy call
-subLabel = opt.subjects{1};
-
-% setup output directory
-fftDir = getFFTdir(opt, subLabel);
-[~, folder] = fileparts(fftDir);
-inputFolder = fullfile(fftDir, '..', '..', '..','group', folder);
-
-fftFile = getZimage(inputFolder, subNb, opt);
-
-% load image
-zHdr = spm_vol(fftFile);
-zImg = spm_read_vols(zHdr);
-
-% threshold image with z-conversion of p<1e-4
-% zImg = zImg > threshold; % this is binary conversion
-idx = zImg < threshold;
-zImg(idx) = 0;
-
-% if option.save zmap correct save thresholded map
-% save zscore image
-if opt.save.zmap
-    [~, name , ~] = fileparts(fftFile);
-    newName = [name, '_thres-p', pvalue];
-    saveThresholdedImage(zImg, zHdr, newName);
-end
-
-
-end
-
-
-
-function outputImage = getZimage(fftDir, subNb, opt)
-% find the zmap in a given folder
-
-[~, avgTag] = getFftAvgMethod(opt);
-pattern = ['^whole-brain_', avgTag, 'ZTarget_', getSubjectRangeTag(opt), '.nii$'];
-outputImage = spm_select('FPList', fftDir, pattern);
-
-
-end
-
-function saveThresholdedImage (img, hdr, newName)
-
-ext = '.nii';
-newName = [newName,ext];
-
-hdr.fname = spm_file(hdr.fname, 'filename', newName);
-
-spm_write_vol(hdr, img);
-
+    if opt.save.zmap
+        [~, name] = fileparts(fftFile);
+        pLabel = strrep(sprintf('%.8g', pvalue), '.', 'p');
+        zHdr.fname = fullfile(fileparts(fftFile), ...
+                              [name, '_thres-sqrtN-uncorrected-p', pLabel, '.nii']);
+        spm_write_vol(zHdr, zImg);
+        fprintf('Saved: %s\n', zHdr.fname);
+    end
 end

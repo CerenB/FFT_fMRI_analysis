@@ -107,9 +107,10 @@ function opt = groupAverageSNR(opt)
     means = [];
     means = mean(z, 4);
 
-    % Adjust group-averaged z-scores for the reduction in standard error
-    % When averaging across n subjects, the standard error of the mean decreases by sqrt(n).
-    % To preserve the statistical properties of the z-score distribution, we multiply by sqrt(n).
+    % Scaling the mean by sqrt(n) is equivalent to dividing the threshold by
+    % sqrt(n). The scaled null has unit SD under independent standard-normal
+    % subject-level nulls.
+    % This is not a multiple-comparison correction or a random-effects test.
     adjustMeanImg = means .* sqrt(numel(opt.subjects));
     meanImg = means;
 
@@ -130,8 +131,6 @@ function opt = groupAverageSNR(opt)
     spm_write_vol(meanHdr, meanImg);
 
     % adjusted mean map
-    % The averaged z-scores are no longer from a standard normal distribution.
-    % Instead, they have a standard deviation of 1??n (n = numSubjects).
     adjustMeanHdr = meanHdr;
 
     newFileName = [maskType, '_Adjust', avgTag, 'ZTarget_', getSubjectRangeTag(opt), '.nii'];

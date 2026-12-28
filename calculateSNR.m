@@ -180,7 +180,7 @@ function opt = calculateSNR(opt)
             boldFile = allRunFiles{iRun};
             [~, boldFileName, ~] = fileparts(boldFile);
 
-            % FFT is per run, so the start category is logged, not used for alignment
+            % Record the starting category for the per-run FFT.
             if useMagAvg || useAligned
                 [runStartTypes{iRun}, eventFile] = getRunStartType(boldFile);
                 fprintf('Run %d starts with %s (%s)\n', ...
@@ -263,12 +263,9 @@ function opt = calculateSNR(opt)
                 [targetZ, cfg, runFT] = calculateFourier(boldDetrend, ...
                                                           boldResampled, cfg);
                 if useMagAvg || useAligned
-                    % Apply phase alignment correction for aligned method
-                    if useAligned && strcmp(runStartTypes{iRun}, 'block_complex')
-                        % Shift complex spectrum by half a 36.48 s period
-                        % (one-tenth of the full run) to align phase-shifted runs
-                        k = (0:N-1)'; k(k > N/2) = k(k > N/2) - N;
-                        runFT = runFT .* exp(-1i * 2*pi * k * (N/10) / N);
+                    if useAligned
+                        runFT = alignFftRun(runFT, runStartTypes{iRun}, ...
+                                            opt.taskName, eventFile);
                     end
                     allRunsFT(:, :, iRun) = runFT;
                 end
@@ -486,38 +483,6 @@ function removeMaskZeros(maskFileName, boldFile)
 
     % save new mask
     spm_write_vol(maskHdr, temp);
-
-end
-
-function [startType, eventFile] = getRunStartType(boldFile)
-
-    [boldPath, boldName] = fileparts(boldFile);
-    runStem = regexp(boldName, ...
-                     'sub-[^_]+_ses-[^_]+_task-[^_]+_run-[^_]+', ...
-                     'match', 'once');
-
-    if isempty(runStem)
-        error('calculateSNR:invalidBoldName', ...
-              'Could not identify the BIDS run name in %s.', boldFile);
-    end
-
-    eventFile = fullfile(boldPath, [runStem, '_events.tsv']);
-    if exist(eventFile, 'file') ~= 2
-        error('calculateSNR:missingEventsFile', ...
-              'Events file not found for BOLD run: %s', eventFile);
-    end
-
-    events = readtable(eventFile, 'FileType', 'text', ...
-                       'Delimiter', '\t', ...
-                       'VariableNamingRule', 'preserve');
-
-    if ~ismember('trial_type', events.Properties.VariableNames) || height(events) == 0
-        error('calculateSNR:invalidEventsFile', ...
-              'Events file must contain a non-empty trial_type column: %s', ...
-              eventFile);
-    end
-
-    startType = char(string(events.trial_type(1)));
 
 end
 
