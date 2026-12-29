@@ -111,6 +111,8 @@ function opt = groupAverageSNR(opt)
     % sqrt(n). The scaled null has unit SD under independent standard-normal
     % subject-level nulls.
     % This is not a multiple-comparison correction or a random-effects test.
+    % Gao et al.they averaged the individual maps and divided the 
+    % threshold by √n. 
     adjustMeanImg = means .* sqrt(numel(opt.subjects));
     meanImg = means;
 
